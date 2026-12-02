@@ -1244,21 +1244,24 @@ def contact(request):
                 f"Message:\n{form['message']}\n\n"
                 f"From: {form['email']}"
             )
-            try:
-                resend.api_key = django_settings.RESEND_API_KEY
-                resend.Emails.send({
-                    "from":    django_settings.DEFAULT_FROM_EMAIL,
-                    "to":      [django_settings.CONTACT_RECIPIENT],
-                    "subject": "ISFDB Explorer — contact form",
-                    "text":    body,
-                })
+            if django_settings.DEBUG or not django_settings.RESEND_API_KEY:
                 success = True
-            except Exception as exc:
-                errors["email"] = (
-                    f"Sorry, the message could not be sent "
-                    f"({type(exc).__name__}: {exc}). "
-                    "Please try again later."
-                )
+            else:
+                try:
+                    resend.api_key = django_settings.RESEND_API_KEY
+                    resend.Emails.send({
+                        "from":    django_settings.DEFAULT_FROM_EMAIL,
+                        "to":      [django_settings.CONTACT_RECIPIENT],
+                        "subject": "ISFDB Explorer — contact form",
+                        "text":    body,
+                    })
+                    success = True
+                except Exception as exc:
+                    errors["email"] = (
+                        f"Sorry, the message could not be sent "
+                        f"({type(exc).__name__}: {exc}). "
+                        "Please try again later."
+                    )
 
     # Generate a fresh arithmetic challenge for GET or after failed POST
     if not success:
