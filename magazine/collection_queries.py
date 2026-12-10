@@ -66,43 +66,71 @@ def toggle_collection_item(cursor, token: str,
 
 def get_user_collection_status(cursor, user_id: int,
                                item_type: str, item_id: int) -> dict:
-    """Return {'owned': bool, 'wanted': bool} for one item, keyed by user_id."""
+    """
+    Return {'owned': bool, 'owned_pub_ids': [int, ...], 'wanted': bool}.
+    owned_pub_ids lists every specific edition the user owns (books only).
+    owned is True when the list is non-empty.
+    """
     cursor.execute("""
-        SELECT status
+        SELECT status, pub_id
         FROM user_collection_items
         WHERE user_id = %s AND item_type = %s AND item_id = %s
     """, (user_id, item_type, item_id))
-    statuses = {r["status"] for r in cursor.fetchall()}
-    return {"owned": "owned" in statuses, "wanted": "wanted" in statuses}
+    rows = cursor.fetchall()
+    owned_pub_ids = [r["pub_id"] for r in rows if r["status"] == "owned" and r["pub_id"]]
+    wanted = any(r["status"] == "wanted" for r in rows)
+    return {
+        "owned":        bool(owned_pub_ids),
+        "owned_pub_ids": owned_pub_ids,
+        "wanted":       wanted,
+    }
 
 
 def toggle_user_collection_item(cursor, user_id: int,
                                  item_type: str, item_id: int,
                                  status: str, pub_id: int = None) -> bool:
-    """Toggle one item/status for a logged-in user. Returns True if added, False if removed.
-    Adding a status automatically removes the opposite status (owned/wanted are mutually exclusive).
-    pub_id records the specific edition for books."""
-    opposite = "wanted" if status == "owned" else "owned"
+    """
+    Toggle one item/status for a logged-in user.  Returns True if added, False if removed.
 
-    cursor.execute("""
-        SELECT id FROM user_collection_items
-        WHERE user_id = %s AND item_type = %s AND item_id = %s AND status = %s
-    """, (user_id, item_type, item_id, status))
-    existing = cursor.fetchone()
-
-    if existing:
-        cursor.execute("DELETE FROM user_collection_items WHERE id = %s", (existing["id"],))
-        return False
+    For 'owned' book status: keyed on (item_id, pub_id) so a user can own multiple
+    editions of the same title simultaneously.
+    For 'wanted' (and owned magazines): keyed on item_id alone (pub_id ignored / NULL).
+    Owned and wanted are independent — marking an edition owned does not remove 'wanted'.
+    """
+    if status == "owned" and pub_id:
+        # Per-edition ownership — toggle just this pub
+        cursor.execute("""
+            SELECT id FROM user_collection_items
+            WHERE user_id = %s AND item_type = %s AND item_id = %s
+              AND status = 'owned' AND pub_id = %s
+        """, (user_id, item_type, item_id, pub_id))
+        existing = cursor.fetchone()
+        if existing:
+            cursor.execute("DELETE FROM user_collection_items WHERE id = %s", (existing["id"],))
+            return False
+        else:
+            cursor.execute("""
+                INSERT INTO user_collection_items (user_id, item_type, item_id, status, pub_id)
+                VALUES (%s, %s, %s, 'owned', %s)
+            """, (user_id, item_type, item_id, pub_id))
+            return True
     else:
+        # Per-title toggle (wanted, or owned magazine where item_id IS the pub)
         cursor.execute("""
-            DELETE FROM user_collection_items
-            WHERE user_id = %s AND item_type = %s AND item_id = %s AND status = %s
-        """, (user_id, item_type, item_id, opposite))
-        cursor.execute("""
-            INSERT INTO user_collection_items (user_id, item_type, item_id, status, pub_id)
-            VALUES (%s, %s, %s, %s, %s)
-        """, (user_id, item_type, item_id, status, pub_id))
-        return True
+            SELECT id FROM user_collection_items
+            WHERE user_id = %s AND item_type = %s AND item_id = %s
+              AND status = %s AND pub_id IS NULL
+        """, (user_id, item_type, item_id, status))
+        existing = cursor.fetchone()
+        if existing:
+            cursor.execute("DELETE FROM user_collection_items WHERE id = %s", (existing["id"],))
+            return False
+        else:
+            cursor.execute("""
+                INSERT INTO user_collection_items (user_id, item_type, item_id, status, pub_id)
+                VALUES (%s, %s, %s, %s, NULL)
+            """, (user_id, item_type, item_id, status))
+            return True
 
 
 def get_full_user_collection(cursor, user_id: int) -> dict:
@@ -123,8 +151,12 @@ def get_full_user_collection(cursor, user_id: int) -> dict:
     if not items:
         return empty
 
-    book_ids = [r["item_id"] for r in items if r["item_type"] == "book"]
+    book_ids = list({r["item_id"] for r in items if r["item_type"] == "book"})
     mag_ids  = [r["item_id"] for r in items if r["item_type"] == "magazine"]
+    # pub_ids for owned book editions (need edition details for My Collection)
+    owned_book_pub_ids = list({r["pub_id"] for r in items
+                                if r["item_type"] == "book" and r["status"] == "owned"
+                                and r["pub_id"]})
 
     book_map = {}
     if book_ids:
@@ -167,6 +199,20 @@ def get_full_user_collection(cursor, user_id: int) -> dict:
                 entry["lastname"] = lastnames[i].strip() if i < len(lastnames) else ""
             book_map[r["title_id"]] = r
 
+    # Fetch edition details (pub_title, year, format) for each owned book pub_id
+    pub_detail_map = {}
+    if owned_book_pub_ids:
+        pp = ", ".join(["%s"] * len(owned_book_pub_ids))
+        cursor.execute(f"""
+            SELECT pub_id, pub_title,
+                   YEAR(pub_year) AS pub_year,
+                   pub_ptype
+            FROM pubs
+            WHERE pub_id IN ({pp})
+        """, tuple(owned_book_pub_ids))
+        for r in cursor.fetchall():
+            pub_detail_map[r["pub_id"]] = r
+
     mag_map = {}
     if mag_ids:
         mp = ", ".join(["%s"] * len(mag_ids))
@@ -193,6 +239,8 @@ def get_full_user_collection(cursor, user_id: int) -> dict:
             if detail:
                 entry = dict(detail)
                 entry["col_pub_id"] = item.get("pub_id")
+                # Attach edition details so the collection page can show format/year
+                entry["edition"] = pub_detail_map.get(item.get("pub_id")) if item.get("pub_id") else None
                 result["owned_books" if status == "owned" else "wanted_books"].append(entry)
         else:
             detail = mag_map.get(iid)

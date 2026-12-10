@@ -89,7 +89,7 @@ def _split_contents(contents):
     return narrative, other
 
 
-_NO_COL_STATUS = {"owned": False, "wanted": False}
+_NO_COL_STATUS = {"owned": False, "owned_pub_ids": [], "wanted": False}
 
 
 def home(request):
@@ -587,13 +587,15 @@ def book_detail(request, title_id):
         cursor.close()
     return render(request, "magazine/book_detail.html", {
         "book": book, "editions": editions, "contents": contents, "reviews": reviews, "tags": tags,
-        "find_copy_links": _find_copy_links(book),
-        "goodreads_url":   _goodreads_url(book),
-        "gutenberg_url":   _gutenberg_url(book),
-        "col_status":      col_status,
-        "col_item_type":   "book",
-        "col_item_id":     title_id,
-        "col_pub_id":      book["pub_id"],
+        "find_copy_links":    _find_copy_links(book),
+        "goodreads_url":      _goodreads_url(book),
+        "gutenberg_url":      _gutenberg_url(book),
+        "col_status":         col_status,
+        "col_item_type":      "book",
+        "col_item_id":        title_id,
+        "col_pub_id":         book["pub_id"],
+        "col_owned_pub_ids":  col_status.get("owned_pub_ids", []),
+        "col_owned_pub_ids_json": json.dumps(col_status.get("owned_pub_ids", [])),
     })
 
 
@@ -1308,9 +1310,10 @@ def collection_toggle(request):
         cursor.close()
 
     return JsonResponse({
-        "added":  added,
-        "owned":  col_status["owned"],
-        "wanted": col_status["wanted"],
+        "added":          added,
+        "owned":          col_status["owned"],
+        "owned_pub_ids":  col_status.get("owned_pub_ids", []),
+        "wanted":         col_status["wanted"],
     })
 
 

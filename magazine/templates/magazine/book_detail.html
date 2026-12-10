@@ -135,14 +135,13 @@
     <div class="d-flex gap-2 align-items-center mt-1 mb-2">
       <span class="text-muted small">My Collection:</span>
       <button type="button"
-              class="btn btn-sm btn-outline-success col-btn{% if col_status.owned %} active{% endif %}"
-              data-status="owned"
-              title="Toggle owned">
-        <i class="bi bi-check2-circle me-1"></i>I Own This
+              class="btn btn-sm btn-outline-success col-own-btn{% if col_pub_id in col_owned_pub_ids %} active{% endif %}"
+              data-pub-id="{{ col_pub_id }}"
+              title="Toggle owned — this edition">
+        <i class="bi bi-check2-circle me-1"></i>I Own This Edition
       </button>
       <button type="button"
-              class="btn btn-sm btn-outline-primary col-btn{% if col_status.wanted %} active{% endif %}"
-              data-status="wanted"
+              class="btn btn-sm btn-outline-primary col-wanted-btn{% if col_status.wanted %} active{% endif %}"
               title="Toggle want list">
         <i class="bi bi-bookmark me-1"></i>I Want This
       </button>
@@ -479,6 +478,7 @@
                 <th>Catalog ID</th>
                 <th>Cover Artist</th>
                 <th>Pages</th>
+                {% if user.is_authenticated %}<th style="width:1%"></th>{% endif %}
               </tr>
             </thead>
             <tbody>
@@ -508,6 +508,17 @@
                   {% endfor %}
                 </td>
                 <td class="text-muted small">{{ ed.pub_pages|default:"" }}</td>
+                {% if user.is_authenticated %}
+                <td>
+                  <button type="button"
+                          class="btn btn-sm btn-outline-success col-own-btn{% if ed.pub_id in col_owned_pub_ids %} active{% endif %}"
+                          data-pub-id="{{ ed.pub_id }}"
+                          title="Toggle owned — this edition"
+                          style="font-size:0.75em; padding:0.15rem 0.4rem; white-space:nowrap;">
+                    <i class="bi bi-check2-circle"></i>
+                  </button>
+                </td>
+                {% endif %}
               </tr>
               {% endfor %}
             </tbody>
@@ -585,43 +596,65 @@
 {% endif %}
 <script>
 (function () {
-  var itemType = "{{ col_item_type }}";
-  var itemId   = {{ col_item_id }};
-  var pubId    = {{ col_pub_id }};
+  var itemType   = "{{ col_item_type }}";
+  var itemId     = {{ col_item_id }};
+  var toggleUrl  = "{% url 'collection_toggle' %}";
+  var ownedPubIds = new Set({{ col_owned_pub_ids_json }});
 
-  document.querySelectorAll('.col-btn').forEach(function (btn) {
+  function allOwnBtns() {
+    return Array.from(document.querySelectorAll('.col-own-btn'));
+  }
+
+  function syncOwnBtns(newOwnedSet) {
+    allOwnBtns().forEach(function (b) {
+      b.classList.toggle('active', newOwnedSet.has(parseInt(b.dataset.pubId, 10)));
+    });
+  }
+
+  // "I Own This Edition" buttons — one per edition (main card + Other Editions table)
+  allOwnBtns().forEach(function (btn) {
     btn.addEventListener('click', function () {
-      var status   = this.dataset.status;
-      var wasOwned  = document.querySelector('.col-btn[data-status="owned"]').classList.contains('active');
-      var wasWanted = document.querySelector('.col-btn[data-status="wanted"]').classList.contains('active');
+      var pid      = parseInt(this.dataset.pubId, 10);
+      var wasActive = this.classList.contains('active');
+      this.classList.toggle('active'); // optimistic
 
-      // Optimistic update — flip immediately so the button responds at once.
-      this.classList.toggle('active');
-
-      fetch("{% url 'collection_toggle' %}", {
+      fetch(toggleUrl, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ item_type: itemType, item_id: itemId, status: status, pub_id: pubId }),
+        body:    JSON.stringify({ item_type: itemType, item_id: itemId,
+                                  status: 'owned', pub_id: pid }),
       })
       .then(function (r) { return r.json(); })
       .then(function (data) {
-        if (data.error) {
-          // Server rejected — revert.
-          document.querySelector('.col-btn[data-status="owned"]').classList.toggle('active', wasOwned);
-          document.querySelector('.col-btn[data-status="wanted"]').classList.toggle('active', wasWanted);
-          return;
-        }
-        // Reconcile both buttons with server truth.
-        document.querySelector('.col-btn[data-status="owned"]').classList.toggle('active', data.owned);
-        document.querySelector('.col-btn[data-status="wanted"]').classList.toggle('active', data.wanted);
+        if (data.error) { btn.classList.toggle('active', wasActive); return; }
+        var newSet = new Set(data.owned_pub_ids);
+        syncOwnBtns(newSet);
       })
-      .catch(function () {
-        // Network error — revert.
-        document.querySelector('.col-btn[data-status="owned"]').classList.toggle('active', wasOwned);
-        document.querySelector('.col-btn[data-status="wanted"]').classList.toggle('active', wasWanted);
-      });
+      .catch(function () { btn.classList.toggle('active', wasActive); });
     });
   });
+
+  // "I Want This" button — title-level, no pub_id
+  var wantedBtn = document.querySelector('.col-wanted-btn');
+  if (wantedBtn) {
+    wantedBtn.addEventListener('click', function () {
+      var wasActive = this.classList.contains('active');
+      this.classList.toggle('active');
+
+      fetch(toggleUrl, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ item_type: itemType, item_id: itemId,
+                                  status: 'wanted', pub_id: null }),
+      })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.error) { wantedBtn.classList.toggle('active', wasActive); return; }
+        wantedBtn.classList.toggle('active', data.wanted);
+      })
+      .catch(function () { wantedBtn.classList.toggle('active', wasActive); });
+    });
+  }
 })();
 </script>
 {% if book.awards %}

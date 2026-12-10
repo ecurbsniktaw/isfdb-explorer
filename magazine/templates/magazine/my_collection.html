@@ -47,12 +47,13 @@
                 <th data-col="1" style="width:30%">Author(s)</th>
                 <th data-col="2" data-numeric="1" style="width:7%">Year</th>
                 <th data-col="3" style="width:12%">Type</th>
+                <th data-col="4" style="width:18%">Edition</th>
                 <th style="width:1%"></th>
               </tr>
             </thead>
             <tbody>
               {% for b in collection.owned_books %}
-              <tr data-item-type="book" data-item-id="{{ b.title_id }}" data-status="owned">
+              <tr data-item-type="book" data-item-id="{{ b.title_id }}" data-status="owned" data-pub-id="{{ b.col_pub_id|default:'' }}">
                 <td><a href="{% url 'book_detail' b.title_id %}{% if b.col_pub_id %}?pub={{ b.col_pub_id }}{% endif %}" class="text-decoration-none">{{ b.title_title |unescape_html }}</a></td>
                 <td class="text-muted small">
                   {% for a in b.author_list %}
@@ -62,6 +63,11 @@
                 </td>
                 <td class="text-muted small" data-sort="{{ b.first_year|default:0 }}">{{ b.first_year }}</td>
                 <td class="text-muted small">{{ b.type_label }}</td>
+                <td class="text-muted small">
+                  {% if b.edition %}
+                    {{ b.edition.pub_ptype|default:"" }}{% if b.edition.pub_ptype and b.edition.pub_year %}, {% endif %}{{ b.edition.pub_year|default:"" }}
+                  {% endif %}
+                </td>
                 <td><button class="btn btn-sm btn-outline-danger remove-btn" title="Remove from collection">&times;</button></td>
               </tr>
               {% endfor %}
@@ -264,6 +270,7 @@
       var itemType = row.dataset.itemType;
       var itemId   = parseInt(row.dataset.itemId, 10);
       var status   = row.dataset.status;
+      var pubId    = row.dataset.pubId ? parseInt(row.dataset.pubId, 10) : null;
       var self     = this;
 
       self.disabled = true;
@@ -271,7 +278,7 @@
       fetch("{% url 'collection_toggle' %}", {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ item_type: itemType, item_id: itemId, status: status }),
+        body:    JSON.stringify({ item_type: itemType, item_id: itemId, status: status, pub_id: pubId }),
       })
       .then(function (r) { return r.json(); })
       .then(function (data) {
