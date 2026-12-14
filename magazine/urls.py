@@ -8,6 +8,7 @@ urlpatterns = [
     path("search/", views.combined_search, name="combined_search"),
     path("issues/", views.search, name="search"),
     path("authors/", views.author_list, name="author_list"),
+    path("authors/advanced-search/", views.author_advanced_search, name="author_advanced_search"),
     path("artists/", views.artist_list, name="artist_list"),
     path("publishers/", views.publisher_list, name="publisher_list"),
     path("publisher/<int:publisher_id>/", views.publisher_detail, name="publisher_detail"),

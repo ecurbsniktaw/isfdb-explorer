@@ -50,8 +50,9 @@
           </div>
           <div class="form-text mb-3">Use <code>*</code> to match any characters, <code>?</code> to match one character (e.g. <code>C* Smith</code>).</div>
         </form>
-        <div class="text-center">
+        <div class="text-center d-flex gap-2 justify-content-center">
           <a href="{% url 'random_item' 'author' %}" class="btn btn-outline-secondary btn-sm">Show a Random Author</a>
+          <a href="{% url 'author_advanced_search' %}" class="btn btn-outline-secondary btn-sm">Advanced Search</a>
         </div>
       </div>
     </div>

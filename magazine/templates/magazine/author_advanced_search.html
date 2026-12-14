@@ -1,0 +1,257 @@
+{% extends "magazine/base.html" %}
+{% load humanize isfdb_extras %}
+
+{% block title %}Advanced Author Search — ISFDB Explorer{% endblock %}
+
+{% block extra_css %}
+<style>
+/* hide spinners on year number inputs */
+.adv-year-val::-webkit-inner-spin-button,
+.adv-year-val::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.adv-year-val { -moz-appearance: textfield; }
+.adv-year-val::-webkit-contacts-auto-fill-button,
+.adv-year-val::-webkit-credentials-auto-fill-button { visibility: hidden; pointer-events: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="mb-3">
+  <a href="{% url 'author_list' %}" class="text-decoration-none">&larr; Authors</a>
+</div>
+
+<h1 class="h3 mb-4">Advanced Author Search</h1>
+
+{# ── Search form ─────────────────────────────────────────────────────────── #}
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form method="get" action="{% url 'author_advanced_search' %}">
+      <p class="text-muted small mb-3">All non-empty criteria are combined with AND.</p>
+
+      {% for row in rows %}
+      <div class="row g-2 align-items-center mb-3 adv-row">
+
+        {# ── field selector ── #}
+        <div class="col-auto">
+          <select name="field{{ forloop.counter }}" class="form-select adv-field" data-row="{{ forloop.counter }}">
+            <option value="first_name"     {% if row.field == "first_name"     %}selected{% endif %}>First name</option>
+            <option value="last_name"      {% if row.field == "last_name"      %}selected{% endif %}>Last name</option>
+            <option value="year_born"      {% if row.field == "year_born"      %}selected{% endif %}>Year born</option>
+            <option value="year_died"      {% if row.field == "year_died"      %}selected{% endif %}>Year died</option>
+            <option value="year_first_pub" {% if row.field == "year_first_pub" %}selected{% endif %}>Year of 1st pub.</option>
+          </select>
+        </div>
+
+        {# ── operator selector ── #}
+        <div class="col-auto">
+          <select name="op{{ forloop.counter }}" class="form-select adv-op" id="adv-op{{ forloop.counter }}">
+            {% if row.field == "year_born" or row.field == "year_died" or row.field == "year_first_pub" %}
+              <option value="is_anything" {% if row.op == "is_anything" %}selected{% endif %}>is anything</option>
+              <option value="before"      {% if row.op == "before"      %}selected{% endif %}>is before</option>
+              <option value="after"       {% if row.op == "after"       %}selected{% endif %}>is after</option>
+              <option value="equals"      {% if row.op == "equals"      %}selected{% endif %}>equals</option>
+            {% else %}
+              <option value="is_anything" {% if row.op == "is_anything" %}selected{% endif %}>is anything</option>
+              <option value="starts_with" {% if row.op == "starts_with" %}selected{% endif %}>starts with</option>
+              <option value="ends_with"   {% if row.op == "ends_with"   %}selected{% endif %}>ends with</option>
+              <option value="equals"      {% if row.op == "equals"      %}selected{% endif %}>equals</option>
+            {% endif %}
+          </select>
+        </div>
+
+        {# ── value input ── #}
+        <div class="col-auto adv-val-wrap">
+          {% if row.field == "year_born" or row.field == "year_died" or row.field == "year_first_pub" %}
+          <input type="number" name="val{{ forloop.counter }}" value="{{ row.val }}"
+                 class="form-control adv-val adv-year-val" placeholder="year" style="width:110px"
+                 autocomplete="off"
+                 {% if row.op == "is_anything" %}disabled{% endif %}>
+          {% else %}
+          <input type="text" name="val{{ forloop.counter }}" value="{{ row.val }}"
+                 class="form-control adv-val" placeholder="enter value…"
+                 {% if row.op == "is_anything" %}disabled{% endif %}>
+          {% endif %}
+        </div>
+
+      </div>
+      {% endfor %}
+
+      <div class="d-flex gap-2 mt-4">
+        <button type="submit" name="action" value="count" class="btn btn-outline-primary">Count Authors</button>
+        <button type="submit" name="action" value="find"  class="btn btn-primary">Show Authors</button>
+        <a href="{% url 'author_list' %}" class="btn btn-outline-secondary ms-auto">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── Results ─────────────────────────────────────────────────────────────── #}
+{% if submitted %}
+  {% if action == "count" %}
+    <p class="fs-5">{{ count|intcomma }} author{{ count|pluralize }} match your criteria.</p>
+  {% else %}
+    {% if authors %}
+      <p class="text-muted mb-3">
+        {{ count|intcomma }} author{{ count|pluralize }} found{% if count == 500 %} (limit reached — refine your criteria){% endif %}.
+      </p>
+      <div class="table-responsive">
+        <table id="results-table" class="table table-sm table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th data-col="0">Name</th>
+              <th data-col="1">Legal Name</th>
+              <th data-col="2" data-numeric="1">Born</th>
+              <th data-col="3" data-numeric="1">Died</th>
+              <th data-col="4" data-numeric="1">1st pub.</th>
+              <th data-col="5" data-numeric="1">Works</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in authors %}
+            <tr>
+              <td><a href="{% url 'author_detail' a.author_id %}">{{ a.author_canonical|unescape_html }}</a></td>
+              <td class="text-muted small">
+                {% if a.author_legalname and a.author_legalname != a.author_canonical %}
+                  {{ a.author_legalname|unescape_html }}
+                {% endif %}
+              </td>
+              <td class="text-muted small" data-sort="{{ a.birth_year|default:0 }}">{{ a.birth_year|default:"—" }}</td>
+              <td class="text-muted small" data-sort="{{ a.death_year|default:0 }}">{{ a.death_year|default:"—" }}</td>
+              <td class="text-muted small" data-sort="{{ a.debut_year|default:0 }}">{{ a.debut_year|default:"—" }}</td>
+              <td class="text-muted small" data-sort="{{ a.title_count|default:0 }}">{{ a.title_count|default:"—" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted">No authors found matching your criteria.</p>
+    {% endif %}
+  {% endif %}
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var nameOps = [
+    {value: 'is_anything', label: 'is anything'},
+    {value: 'starts_with', label: 'starts with'},
+    {value: 'ends_with',   label: 'ends with'},
+    {value: 'equals',      label: 'equals'},
+  ];
+  var yearOps = [
+    {value: 'is_anything', label: 'is anything'},
+    {value: 'before',      label: 'is before'},
+    {value: 'after',       label: 'is after'},
+    {value: 'equals',      label: 'equals'},
+  ];
+
+  function isYearField(val) {
+    return val === 'year_born' || val === 'year_died' || val === 'year_first_pub';
+  }
+
+  function setOps(fieldSel) {
+    var row    = fieldSel.closest('.adv-row');
+    var n      = fieldSel.dataset.row;
+    var opSel  = document.getElementById('adv-op' + n);
+    var year   = isYearField(fieldSel.value);
+    var ops    = year ? yearOps : nameOps;
+    var curOp  = opSel.value;
+
+    opSel.innerHTML = ops.map(function (o) {
+      return '<option value="' + o.value + '">' + o.label + '</option>';
+    }).join('');
+
+    // Preserve op if still valid in new field type, else reset to is_anything
+    var stillValid = ops.some(function (o) { return o.value === curOp; });
+    opSel.value = stillValid ? curOp : 'is_anything';
+
+    // Swap input between text and number
+    var valWrap = row.querySelector('.adv-val-wrap');
+    var inp = valWrap ? valWrap.querySelector('.adv-val') : null;
+    if (inp) {
+      if (year && inp.type !== 'number') {
+        inp.type = 'number';
+        inp.placeholder = 'year';
+        inp.style.width = '110px';
+        inp.autocomplete = 'off';
+        inp.classList.add('adv-year-val');
+        inp.value = '';
+      } else if (!year && inp.type !== 'text') {
+        inp.type = 'text';
+        inp.placeholder = 'enter value…';
+        inp.style.width = '';
+        inp.autocomplete = '';
+        inp.classList.remove('adv-year-val');
+        inp.value = '';
+      }
+    }
+
+    syncVal(opSel);
+  }
+
+  function syncVal(opSel) {
+    var row   = opSel.closest('.adv-row');
+    var inp   = row ? row.querySelector('.adv-val') : null;
+    if (!inp) return;
+    var isAny = opSel.value === 'is_anything';
+    inp.disabled = isAny;
+    if (isAny) inp.value = '';
+  }
+
+  document.querySelectorAll('.adv-field').forEach(function (sel) {
+    sel.addEventListener('change', function () { setOps(this); });
+  });
+  document.querySelectorAll('.adv-op').forEach(function (sel) {
+    sel.addEventListener('change', function () { syncVal(this); });
+  });
+})();
+
+(function () {
+  var table = document.getElementById('results-table');
+  if (!table) return;
+  var tbody = table.querySelector('tbody');
+  var ths   = Array.from(table.querySelectorAll('thead th'));
+  var state = {col: -1, asc: true};
+
+  function sortBy(colIdx, numeric, asc) {
+    if (asc === undefined) asc = (state.col === colIdx) ? !state.asc : true;
+    state.col = colIdx; state.asc = asc;
+    var rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.sort(function (a, b) {
+      var ca = a.cells[colIdx], cb = b.cells[colIdx];
+      if (numeric) {
+        var na = parseInt(ca.dataset.sort || ca.textContent, 10) || 0;
+        var nb = parseInt(cb.dataset.sort || cb.textContent, 10) || 0;
+        if (na === 0 && nb !== 0) return 1;
+        if (nb === 0 && na !== 0) return -1;
+        return asc ? na - nb : nb - na;
+      }
+      var sa = (ca.textContent || '').trim().toLowerCase();
+      var sb = (cb.textContent || '').trim().toLowerCase();
+      return asc ? sa.localeCompare(sb) : sb.localeCompare(sa);
+    });
+    rows.forEach(function (r) { tbody.appendChild(r); });
+    ths.forEach(function (th, i) {
+      var icon = th.querySelector('.sort-icon');
+      if (icon) icon.textContent = (i === colIdx) ? (asc ? ' ▲' : ' ▼') : '';
+    });
+  }
+
+  ths.forEach(function (th, i) {
+    var icon = document.createElement('span');
+    icon.className = 'sort-icon text-muted';
+    icon.style.fontSize = '0.75em';
+    th.appendChild(icon);
+    th.style.cursor = 'pointer';
+    th.style.userSelect = 'none';
+    th.style.whiteSpace = 'nowrap';
+    th.addEventListener('click', function () { sortBy(i, th.dataset.numeric === '1'); });
+  });
+
+  sortBy(0, false, true);
+})();
+</script>
+{% endblock %}

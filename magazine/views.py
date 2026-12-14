@@ -49,6 +49,7 @@ from .queries import (
     format_date, NARRATIVE_TYPES,
     advanced_search_titles, ADV_AUTHOR_OPS, ADV_TITLE_OPS, ADV_YEAR_OPS, ADV_PUBLISHER_OPS, ADV_PUB_FORMATS,
     ADV_SEARCHABLE_TYPES, TITLE_LANGUAGES,
+    advanced_search_authors, ADV_AUTHOR_NAME_OPS, ADV_AUTHOR_YEAR_OPS,
 )
 from .collection_queries import (
     get_collection_status, toggle_collection_item, get_full_collection,
@@ -623,6 +624,50 @@ def author_list(request):
         "db_stats":         django_settings.DB_STATS,
         "selected_authors": _SELECTED_AUTHORS,
     })
+
+
+def author_advanced_search(request):
+    """Advanced author search: filter by name parts, birth/death year, and debut year."""
+    _VALID_FIELDS   = {"first_name", "last_name", "year_born", "year_died", "year_first_pub"}
+    _NAME_OPS       = {"is_anything"} | ADV_AUTHOR_NAME_OPS
+    _YEAR_OPS       = {"is_anything"} | ADV_AUTHOR_YEAR_OPS
+    _FIELD_DEFAULTS = {1: "first_name", 2: "last_name", 3: "year_born", 4: "year_died", 5: "year_first_pub"}
+
+    rows = []
+    for i in range(1, 6):
+        field = request.GET.get(f"field{i}", _FIELD_DEFAULTS[i])
+        op    = request.GET.get(f"op{i}",    "is_anything")
+        val   = request.GET.get(f"val{i}",   "").strip()
+        if field not in _VALID_FIELDS:
+            field = _FIELD_DEFAULTS[i]
+        is_year = field.startswith("year_")
+        if op not in (_YEAR_OPS if is_year else _NAME_OPS):
+            op = "is_anything"
+        rows.append({"field": field, "op": op, "val": val})
+
+    action = request.GET.get("action", "find")
+    if action not in ("find", "count"):
+        action = "find"
+
+    submitted = "action" in request.GET
+    count, authors = 0, []
+    if submitted:
+        cursor = _dict_cursor()
+        try:
+            count, authors = advanced_search_authors(
+                cursor, rows, limit=500, count_only=(action == "count"),
+            )
+        finally:
+            cursor.close()
+
+    return render(request, "magazine/author_advanced_search.html", {
+        "rows":      rows,
+        "action":    action,
+        "submitted": submitted,
+        "count":     count,
+        "authors":   authors,
+    })
+
 
 
 _SELECTED_ARTISTS = [

@@ -1633,6 +1633,10 @@ ADV_TITLE_OPS      = {"equals", "starts_with", "ends_with", "contains"}
 ADV_YEAR_OPS       = {"before", "exactly", "after"}
 ADV_PUBLISHER_OPS  = {"equals", "starts_with", "ends_with", "contains"}
 
+# Valid operators for the advanced author search form
+ADV_AUTHOR_NAME_OPS = {"equals", "starts_with", "ends_with"}
+ADV_AUTHOR_YEAR_OPS = {"before", "after", "equals"}
+
 ADV_PUB_FORMATS = [
     ("hc",                    "Hardcover"),
     ("tp",                    "Trade paperback"),
@@ -3680,3 +3684,122 @@ def get_author_awards(cursor, author_id: int) -> list:
         }
         for r in rows
     ]
+
+
+def advanced_search_authors(cursor, rows: list,
+                             limit: int = 500, count_only: bool = False):
+    """
+    Flexible author search used by the advanced author search form.
+
+    rows: list of {"field": ..., "op": ..., "val": ...} dicts.
+      fields:   first_name, last_name, year_born, year_died, year_first_pub
+      name ops: is_anything, equals, starts_with, ends_with
+      year ops: is_anything, before, after, equals
+    Multiple rows with the same field are AND-ed together (e.g. born after X
+    AND before Y).
+
+    Returns (count, authors_list).  In count_only mode the list is empty.
+    first_name is derived as author_canonical minus the trailing last name.
+    """
+    _LIKE_ESCAPE = str.maketrans({'%': r'\%', '_': r'\_'})
+    _NAME_OPS = ADV_AUTHOR_NAME_OPS
+    _YEAR_OPS = ADV_AUTHOR_YEAR_OPS
+
+    wheres  = []
+    params  = []
+    need_debut_join = False   # INNER JOIN when filtering on debut year
+
+    for row in rows:
+        field = row["field"]
+        op    = row["op"]
+        val   = row.get("val", "")
+        if not isinstance(val, str):
+            val = str(val)
+        val = val.strip()
+        if op == "is_anything" or not val:
+            continue
+
+        if field == "last_name" and op in _NAME_OPS:
+            escaped = val.translate(_LIKE_ESCAPE)
+            pattern = escaped if op == "equals" else (escaped + "%" if op == "starts_with" else "%" + escaped)
+            # Use author_lastname when set, fall back to the last word of canonical name
+            wheres.append(
+                "COALESCE(NULLIF(a.author_lastname,''), SUBSTRING_INDEX(a.author_canonical,' ',-1)) LIKE %s"
+            )
+            params.append(pattern)
+
+        elif field == "first_name" and op in _NAME_OPS:
+            escaped = val.translate(_LIKE_ESCAPE)
+            pattern = escaped if op == "equals" else (escaped + "%" if op == "starts_with" else "%" + escaped)
+            # first name = canonical name with the trailing last name stripped off
+            wheres.append("""TRIM(LEFT(a.author_canonical,
+                GREATEST(0,
+                    CHAR_LENGTH(a.author_canonical)
+                    - CHAR_LENGTH(COALESCE(NULLIF(a.author_lastname,''),
+                                           SUBSTRING_INDEX(a.author_canonical,' ',-1)))
+                    - 1))) LIKE %s""")
+            params.append(pattern)
+
+        elif field in ("year_born", "year_died") and op in _YEAR_OPS and val.isdigit():
+            yr  = int(val)
+            col = "YEAR(a.author_birthdate)" if field == "year_born" else "YEAR(a.author_deathdate)"
+            if op == "before":
+                wheres.append(f"{col} > 0 AND {col} < %s")
+                params.append(yr)
+            elif op == "after":
+                wheres.append(f"{col} > %s")
+                params.append(yr)
+            else:  # equals
+                wheres.append(f"{col} = %s")
+                params.append(yr)
+
+        elif field == "year_first_pub" and op in _YEAR_OPS and val.isdigit():
+            yr = int(val)
+            need_debut_join = True
+            if op == "before":
+                wheres.append("abd.debut_year > 0 AND abd.debut_year < %s")
+                params.append(yr)
+            elif op == "after":
+                wheres.append("abd.debut_year > %s")
+                params.append(yr)
+            else:  # equals
+                wheres.append("abd.debut_year = %s")
+                params.append(yr)
+
+    debut_join = (
+        "JOIN authors_by_debut_date abd ON abd.author_id = a.author_id"
+        if need_debut_join else
+        "LEFT JOIN authors_by_debut_date abd ON abd.author_id = a.author_id"
+    )
+    where_sql = " AND ".join(wheres) if wheres else "1=1"
+
+    if count_only:
+        cursor.execute(f"""
+            SELECT COUNT(DISTINCT a.author_id) AS cnt
+            FROM authors a
+            {debut_join}
+            WHERE {where_sql}
+        """, params)
+        row = cursor.fetchone()
+        return (row["cnt"] if row else 0), []
+
+    cursor.execute(f"""
+        SELECT
+            a.author_id,
+            a.author_canonical,
+            a.author_legalname,
+            YEAR(a.author_birthdate) AS birth_year,
+            YEAR(a.author_deathdate) AS death_year,
+            abd.debut_year,
+            COALESCE(abd.title_count, 0) AS title_count
+        FROM authors a
+        {debut_join}
+        WHERE {where_sql}
+        ORDER BY a.author_canonical
+        LIMIT {limit + 1}
+    """, params)
+    rows = cursor.fetchall()
+    truncated = len(rows) > limit
+    if truncated:
+        rows = rows[:limit]
+    return len(rows) + (1 if truncated else 0), rows
