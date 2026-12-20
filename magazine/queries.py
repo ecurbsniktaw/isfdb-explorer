@@ -3791,7 +3791,15 @@ def advanced_search_authors(cursor, rows: list,
             YEAR(a.author_birthdate) AS birth_year,
             YEAR(a.author_deathdate) AS death_year,
             abd.debut_year,
-            COALESCE(abd.title_count, 0) AS title_count
+            COALESCE(
+                abd.title_count,
+                (SELECT COUNT(DISTINCT ca.title_id)
+                 FROM canonical_author ca
+                 JOIN titles t ON t.title_id = ca.title_id
+                 JOIN languages lg ON lg.lang_id = t.title_language
+                 WHERE ca.author_id = a.author_id
+                   AND lg.lang_code = 'eng')
+            ) AS title_count
         FROM authors a
         {debut_join}
         WHERE {where_sql}
