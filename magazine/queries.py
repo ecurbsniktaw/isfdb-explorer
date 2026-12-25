@@ -753,6 +753,27 @@ _PUB_PTYPE_LABELS = {
 }
 
 
+def _book_title_cond(cursor, title_id: int) -> tuple[str, tuple]:
+    """
+    SQL condition selecting the title records whose pubs belong to a book.
+    Some parent titles have no pubs of their own, only under variant titles.
+    """
+    placeholders = ", ".join(["%s"] * len(BOOK_TYPES))
+    cursor.execute(f"""
+        SELECT 1
+        FROM pub_content pc
+        JOIN pubs p   ON p.pub_id   = pc.pub_id
+        JOIN titles t ON t.title_id = pc.title_id AND t.title_ttype = p.pub_ctype
+        WHERE pc.title_id = %s
+          AND p.pub_ctype IN ({placeholders})
+          AND YEAR(p.pub_year) > 0
+        LIMIT 1
+    """, (title_id, *BOOK_TYPES))
+    if cursor.fetchone():
+        return "t.title_id = %s", (title_id,)
+    return "(t.title_id = %s OR t.title_parent = %s)", (title_id, title_id)
+
+
 def get_book_detail(cursor, title_id: int, pub_id: int = None) -> dict | None:
     """
     Return details for a publication of a given title_id.
@@ -763,8 +784,10 @@ def get_book_detail(cursor, title_id: int, pub_id: int = None) -> dict | None:
     type_placeholders = ", ".join(["%s"] * len(BOOK_TYPES))
     # When a specific pub is requested, also match variant titles (title_parent = title_id)
     # so pubs that store a variant rather than the canonical record are still found.
-    title_cond = "(t.title_id = %s OR t.title_parent = %s)" if pub_id else "t.title_id = %s"
-    title_params: tuple = (title_id, title_id) if pub_id else (title_id,)
+    if pub_id:
+        title_cond, title_params = "(t.title_id = %s OR t.title_parent = %s)", (title_id, title_id)
+    else:
+        title_cond, title_params = _book_title_cond(cursor, title_id)
     query = f"""
         SELECT
             p.pub_id,
@@ -1183,6 +1206,7 @@ def get_book_editions(cursor, title_id: int, exclude_pub_id: int) -> list:
     shown as the first/primary edition.
     """
     type_placeholders = ", ".join(["%s"] * len(BOOK_TYPES))
+    title_cond, title_params = _book_title_cond(cursor, title_id)
     query = f"""
         SELECT
             p.pub_id,
@@ -1215,7 +1239,7 @@ def get_book_editions(cursor, title_id: int, exclude_pub_id: int) -> list:
         LEFT JOIN canonical_author ca_cv ON ca_cv.title_id = t_cv.title_id
         LEFT JOIN authors a_cv           ON a_cv.author_id = ca_cv.author_id
         JOIN languages lang        ON lang.lang_id = t.title_language
-        WHERE t.title_id = %s
+        WHERE {title_cond}
           AND p.pub_id   != %s
           AND p.pub_ctype IN ({type_placeholders})
           AND lang.lang_code = 'eng'
@@ -1224,7 +1248,7 @@ def get_book_editions(cursor, title_id: int, exclude_pub_id: int) -> list:
                  p.pub_ptype, p.pub_pages, pub.publisher_name, t.title_ttype
         ORDER BY p.pub_year, p.pub_id
     """
-    cursor.execute(query, (title_id, exclude_pub_id, *BOOK_TYPES))
+    cursor.execute(query, (*title_params, exclude_pub_id, *BOOK_TYPES))
     rows = cursor.fetchall()
     for row in rows:
         row["type_label"]        = TITLE_TYPE_LABELS.get(row["title_ttype"], row["title_ttype"] or "")
