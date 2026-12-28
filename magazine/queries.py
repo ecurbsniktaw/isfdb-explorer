@@ -311,11 +311,15 @@ def get_adjacent_issues(cursor, pub_id: int) -> tuple:
     return prev_issue, next_issue
 
 
+# Matches by hostname, so look-alikes such as heinleinarchive.org don't count.
+_ARCHIVE_ORG_REGEXP = "^https?://([^/]*[.])?archive[.]org([:/?]|$)"
+
+
 def get_archive_links(cursor, pub_id: int) -> list:
     """Return archive.org URLs for a publication (may be empty or multiple)."""
     cursor.execute(
-        "SELECT url FROM webpages WHERE pub_id = %s AND url LIKE '%%archive.org%%'",
-        (pub_id,)
+        "SELECT url FROM webpages WHERE pub_id = %s AND url REGEXP %s",
+        (pub_id, _ARCHIVE_ORG_REGEXP)
     )
     return [row["url"] for row in cursor.fetchall()]
 
@@ -2155,7 +2159,7 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
 
     # Checkbox conditions (no extra params — literals embedded in SQL)
     synopsis_sql   = "AND (t.title_synopsis IS NOT NULL AND t.title_synopsis != '')" if has_synopsis  else ""
-    archive_sql    = "AND EXISTS (SELECT 1 FROM webpages w WHERE w.title_id = t.title_id AND w.url LIKE '%%archive.org%%')" if on_archive   else ""
+    archive_sql    = f"AND EXISTS (SELECT 1 FROM webpages w WHERE w.title_id = t.title_id AND w.url REGEXP '{_ARCHIVE_ORG_REGEXP}')" if on_archive   else ""
     cover_sql      = "AND EXISTS (SELECT 1 FROM pub_content pc JOIN pubs p ON p.pub_id = pc.pub_id WHERE pc.title_id = t.title_id AND p.pub_frontimage IS NOT NULL AND p.pub_frontimage != '')" if has_cover    else ""
     wikipedia_sql  = "AND EXISTS (SELECT 1 FROM webpages w WHERE w.title_id = t.title_id AND w.url LIKE '%%wikipedia%%')"    if has_wikipedia else ""
 
