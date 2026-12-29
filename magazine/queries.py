@@ -1691,6 +1691,10 @@ ADV_PUB_FORMATS = [
 ]
 _ADV_FORMAT_VALUES = {fmt for fmt, _ in ADV_PUB_FORMATS}
 
+# (award_type_id, label) pairs offered by the "Won Award" search field
+ADV_AWARDS = [("23", "Hugo"), ("31", "Nebula"), ("44", "World Fantasy")]
+_ADV_AWARD_VALUES = {award_id for award_id, _ in ADV_AWARDS}
+
 _SEARCHABLE_TYPE_SET = set(_SEARCHABLE_TYPES)
 ADV_SEARCHABLE_TYPES = sorted(
     [{"type_id": k, "label": v} for k, v in TITLE_TYPE_LABELS.items()
@@ -1982,6 +1986,7 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
     format_params       = []
     publisher_where_sql = ""
     publisher_param     = None
+    award_params        = []     # one per "Won Award" row, AND-ed together
 
     for crit in rows:
         field = crit.get("field", "")
@@ -2002,6 +2007,11 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
             if op in _SEARCHABLE_TYPE_SET:
                 type_filter_sql   = "AND t.title_ttype = %s"
                 type_filter_param = op
+            continue
+
+        if field == "award":
+            if op in _ADV_AWARD_VALUES:
+                award_params.append(int(op))
             continue
 
         if field == "format":
@@ -2163,6 +2173,13 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
     cover_sql      = "AND EXISTS (SELECT 1 FROM pub_content pc JOIN pubs p ON p.pub_id = pc.pub_id WHERE pc.title_id = t.title_id AND p.pub_frontimage IS NOT NULL AND p.pub_frontimage != '')" if has_cover    else ""
     wikipedia_sql  = "AND EXISTS (SELECT 1 FROM webpages w WHERE w.title_id = t.title_id AND w.url LIKE '%%wikipedia%%')"    if has_wikipedia else ""
 
+    # award_level 1 is a win; higher levels are nominations and placings
+    award_where_sql = " ".join(["""AND t.title_id IN (
+            SELECT ta.title_id FROM title_awards ta
+            JOIN awards aw ON aw.award_id = ta.award_id
+            WHERE aw.award_type_id = %s AND aw.award_level = '1'
+        )"""] * len(award_params))
+
     type_placeholders = ", ".join(["%s"] * len(_SEARCHABLE_TYPES))
     # Parameter order matches SQL text order:
     #   year derived table params → type IN params → title/type/author/lang/format WHERE params
@@ -2175,6 +2192,7 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
         *([lang_param]        if lang_param        is not None else []),
         *format_params,
         *([publisher_param]   if publisher_param   is not None else []),
+        *award_params,
     )
 
     if count_only:
@@ -2191,6 +2209,7 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
                 {lang_where_sql}
                 {format_where_sql}
                 {publisher_where_sql}
+                {award_where_sql}
                 {synopsis_sql}
                 {archive_sql}
                 {cover_sql}
@@ -2213,6 +2232,7 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
         {lang_where_sql}
         {format_where_sql}
         {publisher_where_sql}
+        {award_where_sql}
         {synopsis_sql}
         {archive_sql}
         {cover_sql}

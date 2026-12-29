@@ -654,6 +654,7 @@ function tlLangOpChange(sel) {
                 <option value="format">Format</option>
                 <option value="publisher">Publisher</option>
                 <option value="year">Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -680,6 +681,7 @@ function tlLangOpChange(sel) {
                 <option value="format">Format</option>
                 <option value="publisher">Publisher</option>
                 <option value="year">Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -705,6 +707,7 @@ function tlLangOpChange(sel) {
                 <option value="format">Format</option>
                 <option value="publisher">Publisher</option>
                 <option value="year">Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -729,6 +732,7 @@ function tlLangOpChange(sel) {
                 <option value="format">Format</option>
                 <option value="publisher">Publisher</option>
                 <option value="year">Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -751,6 +755,7 @@ function tlLangOpChange(sel) {
                 <option value="format" selected>Format</option>
                 <option value="publisher">Publisher</option>
                 <option value="year">Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -773,6 +778,7 @@ function tlLangOpChange(sel) {
                 <option value="format">Format</option>
                 <option value="publisher" selected>Publisher</option>
                 <option value="year">Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -798,6 +804,7 @@ function tlLangOpChange(sel) {
                 <option value="format">Format</option>
                 <option value="publisher">Publisher</option>
                 <option value="year" selected>Year published</option>
+                <option value="award">Won Award</option>
               </select>
             </div>
             <div class="col-auto">
@@ -810,6 +817,29 @@ function tlLangOpChange(sel) {
             </div>
             <div class="col adv-val-wrap">
               <input type="text" name="val7" class="form-control adv-val" placeholder="enter value…" disabled>
+            </div>
+          </div>
+          <div class="row g-2 align-items-center mb-3 adv-row">
+            <div class="col-auto">
+              <select name="field8" class="form-select adv-field" data-row="8">
+                <option value="language">Language</option>
+                <option value="title">Title</option>
+                <option value="author">Author</option>
+                <option value="type">Type</option>
+                <option value="format">Format</option>
+                <option value="publisher">Publisher</option>
+                <option value="year">Year published</option>
+                <option value="award" selected>Won Award</option>
+              </select>
+            </div>
+            <div class="col-auto">
+              <select name="op8" class="form-select adv-op" id="adv-op8">
+                <option value="is_anything" selected>is anything</option>
+                {% for award_id, award_label in awards %}<option value="{{ award_id }}">{{ award_label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col adv-val-wrap" style="display:none;">
+              <input type="text" name="val8" class="form-control adv-val" placeholder="enter value…" disabled>
             </div>
           </div>
         </div>
@@ -862,6 +892,11 @@ function tlLangOpChange(sel) {
   var formatOps = [
     anythingOp,
     {% for fmt_id, fmt_label in pub_formats %}{value: '{{ fmt_id }}', label: '{{ fmt_label }}'},
+    {% endfor %}
+  ];
+  var awardOps = [
+    {value: 'is_anything', label: 'is anything'},
+    {% for award_id, award_label in awards %}{value: '{{ award_id }}', label: '{{ award_label }}'},
     {% endfor %}
   ];
   var titleOps = [
@@ -927,6 +962,8 @@ function tlLangOpChange(sel) {
       ops = typeOps;
     } else if (fieldSel.value === 'format') {
       ops = formatOps;
+    } else if (fieldSel.value === 'award') {
+      ops = awardOps;
     } else if (fieldSel.value === 'publisher') {
       ops = publisherOps;
     } else if (fieldSel.value === 'year') {
@@ -966,7 +1003,7 @@ function tlLangOpChange(sel) {
     if (!valWrap) return;
     var fieldSel = rowEl.querySelector('.adv-field');
     var fieldVal = fieldSel ? fieldSel.value : '';
-    if (fieldVal === 'type' || fieldVal === 'format') {
+    if (fieldVal === 'type' || fieldVal === 'format' || fieldVal === 'award') {
       valWrap.style.display = 'none';
       var valEl = valWrap.querySelector('.adv-val');
       if (valEl) { valEl.disabled = true; }

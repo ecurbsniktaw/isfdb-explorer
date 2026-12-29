@@ -28,6 +28,7 @@
             <option value="format"    {% if row.field == "format"    %}selected{% endif %}>Format</option>
             <option value="publisher" {% if row.field == "publisher" %}selected{% endif %}>Publisher</option>
             <option value="year"      {% if row.field == "year"      %}selected{% endif %}>Year published</option>
+            <option value="award"     {% if row.field == "award"     %}selected{% endif %}>Won Award</option>
           </select>
         </div>
         <div class="col-auto">
@@ -46,6 +47,11 @@
           <select name="op{{ forloop.counter }}" class="form-select adv-op" id="adv-op{{ forloop.counter }}">
             <option value="is_anything" {% if row.op == "is_anything" or not row.op %}selected{% endif %}>is anything</option>
             {% for fmt_id, fmt_label in pub_formats %}<option value="{{ fmt_id }}" {% if row.op == fmt_id %}selected{% endif %}>{{ fmt_label }}</option>{% endfor %}
+          </select>
+          {% elif row.field == "award" %}
+          <select name="op{{ forloop.counter }}" class="form-select adv-op" id="adv-op{{ forloop.counter }}">
+            <option value="is_anything" {% if row.op == "is_anything" or not row.op %}selected{% endif %}>is anything</option>
+            {% for award_id, award_label in awards %}<option value="{{ award_id }}" {% if row.op == award_id %}selected{% endif %}>{{ award_label }}</option>{% endfor %}
           </select>
           {% elif row.field == "publisher" %}
           <select name="op{{ forloop.counter }}" class="form-select adv-op" id="adv-op{{ forloop.counter }}">
@@ -75,7 +81,7 @@
           </select>
           {% endif %}
         </div>
-        <div class="col adv-val-wrap"{% if row.field == "type" or row.field == "format" or row.field == "language" and row.op == "is_anything" or row.field == "language" and not row.op %} style="display:none;"{% endif %}>
+        <div class="col adv-val-wrap"{% if row.field == "type" or row.field == "format" or row.field == "award" or row.field == "language" and row.op == "is_anything" or row.field == "language" and not row.op %} style="display:none;"{% endif %}>
           {% if row.field == "language" %}
           <select name="val{{ forloop.counter }}" class="form-select adv-val adv-lang-val"
                   {% if row.op == "is_anything" or not row.op %}disabled{% endif %}>
@@ -85,7 +91,7 @@
           {% else %}
           <input type="text" name="val{{ forloop.counter }}" value="{{ row.val }}"
                  class="form-control adv-val" placeholder="enter value…"
-                 {% if row.field == "type" or row.field == "format" or row.op == "is_anything" or not row.op %}disabled{% endif %}>
+                 {% if row.field == "type" or row.field == "format" or row.field == "award" or row.op == "is_anything" or not row.op %}disabled{% endif %}>
           {% endif %}
         </div>
       </div>
@@ -189,6 +195,11 @@
     {% for fmt_id, fmt_label in pub_formats %}{value: '{{ fmt_id }}', label: '{{ fmt_label }}'},
     {% endfor %}
   ];
+  var awardOps = [
+    {value: 'is_anything', label: 'is anything'},
+    {% for award_id, award_label in awards %}{value: '{{ award_id }}', label: '{{ award_label }}'},
+    {% endfor %}
+  ];
   var titleOps = [
     anythingOp,
     {value: 'equals',      label: 'equals'},
@@ -252,6 +263,8 @@
       ops = typeOps;
     } else if (fieldSel.value === 'format') {
       ops = formatOps;
+    } else if (fieldSel.value === 'award') {
+      ops = awardOps;
     } else if (fieldSel.value === 'publisher') {
       ops = publisherOps;
     } else if (fieldSel.value === 'year') {
@@ -291,7 +304,7 @@
     if (!valWrap) return;
     var fieldSel = rowEl.querySelector('.adv-field');
     var fieldVal = fieldSel ? fieldSel.value : '';
-    if (fieldVal === 'type' || fieldVal === 'format') {
+    if (fieldVal === 'type' || fieldVal === 'format' || fieldVal === 'award') {
       valWrap.style.display = 'none';
       var valEl = valWrap.querySelector('.adv-val');
       if (valEl) { valEl.disabled = true; }
