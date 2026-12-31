@@ -1,5 +1,6 @@
 import html as _html
 import re
+import unicodedata
 from django import template
 
 register = template.Library()
@@ -122,6 +123,10 @@ def expand_templates(value):
 _SUFFIX_RE = re.compile(r',\s*(Jr\.?|Sr\.?|Esq\.?|II|III|IV|VI?)$', re.IGNORECASE)
 
 
+def _strip_accents(text):
+    return ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c))
+
+
 @register.filter
 def lastname_first(author_entry):
     """
@@ -144,7 +149,10 @@ def lastname_first(author_entry):
         base   = canonical[:m.start()].strip()
 
     # Remove the lastname from the end of the base name
-    if base.endswith(lastname):
+    # The stored lastname may lack accents that the canonical name has
+    tail = base[-len(lastname):]
+    if _strip_accents(tail) == _strip_accents(lastname):
+        lastname = tail
         first_part = base[:-len(lastname)].strip()
         if first_part:
             result = f'{lastname}, {first_part}'

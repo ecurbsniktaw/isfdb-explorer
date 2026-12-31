@@ -2279,6 +2279,18 @@ def advanced_search_titles(cursor, rows, limit=500, count_only=False,
         title["type_label"]  = TITLE_TYPE_LABELS.get(title["title_ttype"], title["title_ttype"] or "")
         title["author_list"] = _make_author_list(title.get("authors"), title.get("author_ids"))
         title["is_book"]     = title["title_ttype"] in _BOOK_SEARCH_TYPES
+
+    authors = [a for title in titles for a in title["author_list"] if a["id"]]
+    if authors:
+        author_ids = list({a["id"] for a in authors})
+        placeholders = ", ".join(["%s"] * len(author_ids))
+        cursor.execute(
+            f"SELECT author_id, author_lastname FROM authors WHERE author_id IN ({placeholders})",
+            author_ids,
+        )
+        lastnames = {r["author_id"]: html.unescape(r["author_lastname"] or "") for r in cursor.fetchall()}
+        for a in authors:
+            a["lastname"] = lastnames.get(a["id"], "")
     return len(titles), titles
 
 

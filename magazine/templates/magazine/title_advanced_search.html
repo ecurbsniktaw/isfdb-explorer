@@ -166,7 +166,7 @@
               <td class="text-nowrap text-muted small">{{ t.type_label }}</td>
               <td>
                 {% for a in t.author_list %}
-                  {% if a.id %}<a href="{% url 'author_detail' a.id %}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}{% if not forloop.last %} &amp; {% endif %}
+                  {% if a.id %}<a href="{% url 'author_detail' a.id %}">{{ a|lastname_first }}</a>{% else %}{{ a|lastname_first }}{% endif %}{% if not forloop.last %} &amp; {% endif %}
                 {% endfor %}
               </td>
               <td class="text-nowrap text-muted small">{{ t.lang_name|default:"" }}</td>
