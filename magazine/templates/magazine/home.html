@@ -12,15 +12,21 @@
 
   {# ── Left covers ──────────────────────────────────────────────────────── #}
   <div class="d-none d-xl-flex flex-column gap-3 flex-shrink-0">
-    <img src="{% static 'magazine/images/AMAZAPR1927.jpg' %}"
+    <a href="{% url 'issue_detail' 56184 %}" class="d-block">
+      <img src="{% static 'magazine/images/AMAZAPR1927.jpg' %}"
          alt="Amazing Stories, April 1927"
-         class="rounded shadow" style="height:300px; width:auto;"><br>
-    <img src="{% static 'magazine/images/FSFAPR1964.jpg' %}"
+         class="rounded shadow" style="height:300px; width:auto;">
+    </a><br>
+    <a href="{% url 'issue_detail' 60952 %}" class="d-block">
+      <img src="{% static 'magazine/images/FSFAPR1964.jpg' %}"
          alt="The Magazine of Fantasy &amp; Science Fiction, April 1964"
-         class="rounded shadow" style="height:300px; width:auto;"><br>
-    <img src="https://www.isfdb.org/wiki/images/b/b3/CITY251967.jpg"
+         class="rounded shadow" style="height:300px; width:auto;">
+    </a><br>
+    <a href="{% url 'book_detail' 23788 %}?pub=7149" class="d-block">
+      <img src="https://www.isfdb.org/wiki/images/b/b3/CITY251967.jpg"
          alt="City"
          class="rounded shadow" style="height:300px; width:auto;">
+    </a>
   </div>
 
   {# ── Centre text ──────────────────────────────────────────────────────── #}
@@ -54,24 +60,32 @@
 
     {# ── Winston endpaper ─────────────────────────────────────────────── #}
     <div class="text-center my-4">
+      <a href="{% url 'pub_series_detail' 790 %}" class="d-inline-block">
       <img src="{% static 'magazine/images/winston_endpaper.jpg' %}"
            alt="Winston Science Fiction series endpaper"
            class="rounded shadow img-fluid">
+    </a>
     </div>
 
   </div>
 
   {# ── Right covers ─────────────────────────────────────────────────────── #}
   <div class="d-none d-xl-flex flex-column gap-3 flex-shrink-0">
-    <img src="{% static 'magazine/images/GLCTCDRLCT1958.jpg' %}"
+    <a href="{% url 'book_detail' 2527 %}" class="d-block">
+      <img src="{% static 'magazine/images/GLCTCDRLCT1958.jpg' %}"
          alt="Galactic Derelict"
-         class="rounded shadow" style="height:300px; width:auto;"><br>
-    <img src="{% static 'magazine/images/THCTNDTHST1957.jpg' %}"
+         class="rounded shadow" style="height:300px; width:auto;">
+    </a><br>
+    <a href="{% url 'book_detail' 2231 %}?pub=251108" class="d-block">
+      <img src="{% static 'magazine/images/THCTNDTHST1957.jpg' %}"
          alt="The City and The Stars"
-         class="rounded shadow" style="height:300px; width:auto;"><br>
-    <img src="https://www.isfdb.org/wiki/images/0/0f/BSTJCKWL19XX.jpg"
+         class="rounded shadow" style="height:300px; width:auto;">
+    </a><br>
+    <a href="{% url 'book_detail' 31227 %}" class="d-block">
+      <img src="https://www.isfdb.org/wiki/images/0/0f/BSTJCKWL19XX.jpg"
          alt="The Best of Jack Williamson"
          class="rounded shadow" style="height:300px; width:auto;">
+    </a>
   </div>
 
 </div>
